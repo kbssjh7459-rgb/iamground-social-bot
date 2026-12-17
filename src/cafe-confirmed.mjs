@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const send = process.argv.includes('--send');
-const E = process.env, API = 'https://api.iamground.kr', MAX_PER_RUN = 10;
+const E = process.env, API = 'https://api.iamground.kr', MAX_PER_RUN = 10, MAX_POSTS_PER_RUN = 5, GAP_MS = 60000; // 연속 게시 제한 회피: 게시 간격 60초, 한 번에 최대 5건(나머지는 다음 실행)
 // 지점(facility_id) → 카페 게시판(menuId). 매핑에 없는 지점(대구 1177 보류 등)은 게시하지 않음
 const SEOUL = 1153, GYEONGGI = 1154;
 const MENU_BY_FACILITY = {
@@ -127,7 +127,7 @@ for (let l = 0x81; l <= 0xfe; l++) for (let t = 0x41; t <= 0xfe; t++) {
 const ms949 = (v) => Buffer.from([...v].flatMap((c) => enc.get(c) || [...Buffer.from('&#' + c.codePointAt(0) + ';')]));
 
 let posted = 0, failed = 0;
-for (const m of targets) {
+for (const m of targets.slice(0, MAX_POSTS_PER_RUN)) {
   // 기록 먼저 → 게시 (게시 실패해도 재시도하지 않음 = 중복 절대 방지)
   state.posted[m.match_id] = { at: nowKStr, start: m.start_at };
   writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n');
@@ -138,11 +138,16 @@ for (const m of targets) {
   try {
     const r = await fetch(`https://openapi.naver.com/v1/cafe/${E.NAVER_CAFE_ID}/menu/${MENU_BY_FACILITY[m.facility_id]}/articles`, { method: 'POST', headers: { Authorization: 'Bearer ' + tr.access_token, 'content-type': 'multipart/form-data; boundary=' + boundary }, body });
     const txt = await r.text();
-    if (!r.ok) { failed++; console.log(`FAIL ${m.match_id} ${r.status} ${txt.slice(0, 200)}`); continue; }
+    if (!r.ok) {
+      // HTTP 오류 응답 = 글이 생성되지 않음 → 기록에서 빼서 다음 실행에서 재시도, 이번 실행은 중단(연속 실패 방지)
+      failed++; console.log(`FAIL ${m.match_id} ${r.status} ${txt.replace(/\s+/g, ' ').slice(0, 200)}`);
+      delete state.posted[m.match_id]; writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n');
+      break;
+    }
     posted++;
     console.log(`POSTED ${m.match_id} ${JSON.parse(txt).message.result.articleUrl}`);
   } catch (e) { failed++; console.log(`FAIL ${m.match_id} ${e.message}`); }
-  await new Promise((r) => setTimeout(r, 3000));
+  await new Promise((r) => setTimeout(r, GAP_MS));
 }
 console.log(`RESULT ${failed ? 'PARTIAL' : 'POSTED'} posted=${posted} failed=${failed}`);
 process.exit(failed ? 1 : 0);
