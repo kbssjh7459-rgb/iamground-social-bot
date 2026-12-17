@@ -7,7 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const send = process.argv.includes('--send');
-const E = process.env, MENU = 1153, API = 'https://api.iamground.kr', MAX_PER_RUN = 10;
+const E = process.env, API = 'https://api.iamground.kr', MAX_PER_RUN = 10;
+// 지점(facility_id) → 카페 게시판(menuId). 매핑에 없는 지점(대구 1177 보류 등)은 게시하지 않음
+const SEOUL = 1153, GYEONGGI = 1154;
+const MENU_BY_FACILITY = {
+  987: SEOUL, 1066: SEOUL, 1093: SEOUL, 1100: SEOUL, 1234: SEOUL,                    // 잠실·도곡·강서염창·상암DMC·서초서동원
+  658: GYEONGGI, 902: GYEONGGI, 1139: GYEONGGI, 1242: GYEONGGI, 1499: GYEONGGI, 1514: GYEONGGI, // 고양터미널·광명·시흥대야·의왕경기외고·경기대·부천웅진
+};
 const STATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'cafe-state.json');
 const DOW = ['일', '월', '화', '수', '목', '금', '토'];
 const pad = (n) => String(n).padStart(2, '0');
@@ -95,12 +101,12 @@ let nextWeek = [];
 try { nextWeek = await fetchDay(addDays(day, 7)); } catch (e) { console.log('WARN nextweek ' + e.message); }
 const confirmed = all.filter((m) => m.recruit_status === 'CONFIRMED');
 const upcoming = confirmed.filter((m) => m.start_at.slice(0, 16).replace(' ', 'T') > nowKStr); // 이미 시작한 매치 제외
-const targets = upcoming.filter((m) => !state.posted[m.match_id]).sort((a, b) => a.start_at.localeCompare(b.start_at));
-console.log(JSON.stringify({ day, firstRun, total: all.length, confirmed: confirmed.length, started: confirmed.length - upcoming.length, targets: targets.length }));
+const targets = upcoming.filter((m) => MENU_BY_FACILITY[m.facility_id] && !state.posted[m.match_id]).sort((a, b) => a.start_at.localeCompare(b.start_at));
+console.log(JSON.stringify({ day, firstRun, total: all.length, confirmed: confirmed.length, started: confirmed.length - upcoming.length, unmapped: upcoming.filter((m) => !MENU_BY_FACILITY[m.facility_id]).length, targets: targets.length }));
 if (!targets.length) { console.log('RESULT none'); process.exit(0); }
 if (targets.length > MAX_PER_RUN) { console.log(`RESULT FAIL targets ${targets.length} > ${MAX_PER_RUN} (안전장치)`); process.exit(1); }
 if (!send) {
-  for (const m of targets) { const n = findNextWeek(m, nextWeek); console.log('DRY ' + render(m, n).title + '  | next=' + (n ? n.match_id + ' ' + n.start_at : 'none')); }
+  for (const m of targets) { const n = findNextWeek(m, nextWeek); console.log(`DRY [menu ${MENU_BY_FACILITY[m.facility_id]}] ` + render(m, n).title + '  | next=' + (n ? n.match_id + ' ' + n.start_at : 'none')); }
   console.log('RESULT dry-run');
   process.exit(0);
 }
@@ -130,7 +136,7 @@ for (const m of targets) {
   const part = (name, val) => Buffer.concat([Buffer.from('--' + boundary + CRLF + 'Content-Disposition: form-data; name="' + name + '"' + CRLF + CRLF), ms949(val), Buffer.from(CRLF)]);
   const body = Buffer.concat([part('subject', title), part('content', html), part('openyn', 'true'), Buffer.from('--' + boundary + '--' + CRLF)]);
   try {
-    const r = await fetch(`https://openapi.naver.com/v1/cafe/${E.NAVER_CAFE_ID}/menu/${MENU}/articles`, { method: 'POST', headers: { Authorization: 'Bearer ' + tr.access_token, 'content-type': 'multipart/form-data; boundary=' + boundary }, body });
+    const r = await fetch(`https://openapi.naver.com/v1/cafe/${E.NAVER_CAFE_ID}/menu/${MENU_BY_FACILITY[m.facility_id]}/articles`, { method: 'POST', headers: { Authorization: 'Bearer ' + tr.access_token, 'content-type': 'multipart/form-data; boundary=' + boundary }, body });
     const txt = await r.text();
     if (!r.ok) { failed++; console.log(`FAIL ${m.match_id} ${r.status} ${txt.slice(0, 200)}`); continue; }
     posted++;
