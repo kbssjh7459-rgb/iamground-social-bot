@@ -42,22 +42,45 @@ function timeRange(m) {
   const en = ed > sd ? (eh === '00:00' && ed === addDays(sd, 1) ? '24:00' : '익일 ' + eh) : eh;
   return `${st}~${en}`;
 }
-function link(m) {
-  const q = `screen=social_match_detail&id=${encodeURIComponent(m.match_id)}&source=deeplink&utm_source=naver&utm_medium=cafe_confirmed`;
+function link(m, medium = 'cafe_confirmed') {
+  const q = `screen=social_match_detail&id=${encodeURIComponent(m.match_id)}&source=deeplink&utm_source=naver&utm_medium=${medium}`;
   const b64 = encodeURIComponent(Buffer.from(q).toString('base64'));
-  return `https://iamground.onelink.me/zhII?af_dp=iamground://&deep_link_value=${b64}&utm_source=naver&utm_medium=cafe_confirmed`;
+  return `https://iamground.onelink.me/zhII?af_dp=iamground://&deep_link_value=${b64}&utm_source=naver&utm_medium=${medium}`;
 }
-function render(m) {
-  const title = `[진행 확정] ${md(m.start_at.slice(0, 10))} ${hm(m.start_at)} ${short(m.facility_name)} ${m.stadium_name}`;
+// 어그로 제목 3종 (match_id 로 고정 순환). 남은 자리 수(remainig_close_count)가 있으면 반영
+function makeTitle(m) {
+  const t = `${hm(m.start_at)} ${short(m.facility_name)} ${m.stadium_name}`;
+  const left = Number(m.remainig_close_count) || 0;
+  const tail = left > 0 ? (left <= 5 ? `막차 ${left}자리` : `${left}자리 남음`) : '신청 받는 중';
+  const v = [
+    `🔥 오늘 ${t} 확정! ${tail}`,
+    `⚽ 오늘 ${t} 뜁니다 | 확정 매치 ${tail}`,
+    `🚨 확정! 오늘 ${t} 소셜매치, ${tail}`,
+  ];
+  return v[Number(m.match_id) % v.length];
+}
+// 다음주 같은 구장·같은 시각 매치 (신청 가능한 것만)
+function findNextWeek(m, nextWeekList) {
+  const t = addDays(m.start_at.slice(0, 10), 7) + ' ' + hm(m.start_at);
+  return nextWeekList.find((x) => x.stadium_id === m.stadium_id && x.start_at.slice(0, 16) === t && x.status === 'OPEN' && x.recruit_status !== 'CLOSED') || null;
+}
+function render(m, next) {
+  const title = makeTitle(m);
   const parts = [`${m.team_size} VS ${m.team_size}`, gender(m.player_gender), won(m.match_price)];
   const bar = '━━━━━━━━━━━━━━';
+  const nextBlock = next
+    ? `<p>📅 <b>다음주 같은 시간도 열려 있어요</b><br>` +
+      `${esc(md(next.start_at.slice(0, 10)))} ${esc(timeRange({ ...next }).replace(/^익일 /, ''))} | ${esc(short(next.facility_name))} ${esc(next.stadium_name)} · ${esc(won(next.match_price))}<br>` +
+      `👉 <a href="${link(next, 'cafe_nextweek').replace(/&/g, '&amp;')}" target="_blank">다음주 매치 미리 신청하기</a></p>`
+    : '';
   const html =
     `<p>✅ 진행이 확정된 아이엠 소셜매치예요!<br>아직 자리가 있다면 지금 바로 신청할 수 있어요.</p>` +
     `<p><b>${bar}</b></p>` +
     `<p>⏰ ${esc(timeRange(m))} | ${esc(short(m.facility_name))} ${esc(m.stadium_name)}<br>` +
     `&nbsp;&nbsp;&nbsp;${esc(parts.join(' · '))}<br>` +
     `&nbsp;&nbsp;&nbsp;진행 확정<br>` +
-    `&nbsp;&nbsp;&nbsp;👉 <a href="${link(m).replace(/&/g, '&amp;')}" target="_blank">신청하기</a></p>` +
+    `&nbsp;&nbsp;&nbsp;👉 <a href="${link(m).replace(/&/g, '&amp;')}" target="_blank">오늘 매치 신청하기</a></p>` +
+    nextBlock +
     `<p><b>${bar}</b><br>💡 모집 현황은 수시로 바뀌어요. 신청 전에 앱에서 현황을 확인해 주세요.<br>` +
     `· 전체 일정: https://iamgroundofficial.imweb.me/social_match<br>` +
     `💬 아이엠소셜매치 오픈채팅방에서 매치스케줄을 확인하세요: https://open.kakao.com/o/gbLF3rWi</p>`;
@@ -68,6 +91,8 @@ function render(m) {
 const firstRun = !existsSync(STATE);
 const state = firstRun ? { posted: {} } : JSON.parse(readFileSync(STATE, 'utf8'));
 const all = await fetchDay(day);
+let nextWeek = [];
+try { nextWeek = await fetchDay(addDays(day, 7)); } catch (e) { console.log('WARN nextweek ' + e.message); }
 const confirmed = all.filter((m) => m.recruit_status === 'CONFIRMED');
 const upcoming = confirmed.filter((m) => m.start_at.slice(0, 16).replace(' ', 'T') > nowKStr); // 이미 시작한 매치 제외
 const targets = upcoming.filter((m) => !state.posted[m.match_id]).sort((a, b) => a.start_at.localeCompare(b.start_at));
@@ -75,7 +100,7 @@ console.log(JSON.stringify({ day, firstRun, total: all.length, confirmed: confir
 if (!targets.length) { console.log('RESULT none'); process.exit(0); }
 if (targets.length > MAX_PER_RUN) { console.log(`RESULT FAIL targets ${targets.length} > ${MAX_PER_RUN} (안전장치)`); process.exit(1); }
 if (!send) {
-  for (const m of targets) console.log('DRY ' + render(m).title);
+  for (const m of targets) { const n = findNextWeek(m, nextWeek); console.log('DRY ' + render(m, n).title + '  | next=' + (n ? n.match_id + ' ' + n.start_at : 'none')); }
   console.log('RESULT dry-run');
   process.exit(0);
 }
@@ -100,7 +125,7 @@ for (const m of targets) {
   // 기록 먼저 → 게시 (게시 실패해도 재시도하지 않음 = 중복 절대 방지)
   state.posted[m.match_id] = { at: nowKStr, start: m.start_at };
   writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n');
-  const { title, html } = render(m);
+  const { title, html } = render(m, findNextWeek(m, nextWeek));
   const boundary = '----igm' + Date.now().toString(16), CRLF = '\r\n';
   const part = (name, val) => Buffer.concat([Buffer.from('--' + boundary + CRLF + 'Content-Disposition: form-data; name="' + name + '"' + CRLF + CRLF), ms949(val), Buffer.from(CRLF)]);
   const body = Buffer.concat([part('subject', title), part('content', html), part('openyn', 'true'), Buffer.from('--' + boundary + '--' + CRLF)]);
