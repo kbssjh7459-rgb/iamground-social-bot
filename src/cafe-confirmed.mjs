@@ -1,0 +1,117 @@
+// 모풋 카페 '매치 확정' 게시판(menuId 1153)에 확정(CONFIRMED) 매치를 매치당 1글로 게시
+// 사용: NODE_USE_ENV_PROXY=1 node src/cafe-confirmed.mjs [--send]   (--send 없으면 드라이런)
+// 중복 방지: cafe-state.json 에 match_id 를 '게시 전에' 먼저 기록 (실패해도 재시도 안 함)
+// 첫 실행(상태 파일 없음): 오늘 확정된 매치 전부 게시 / 이후: 새로 확정된 매치만
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const send = process.argv.includes('--send');
+const E = process.env, MENU = 1153, API = 'https://api.iamground.kr', MAX_PER_RUN = 10;
+const STATE = join(dirname(fileURLToPath(import.meta.url)), '..', 'cafe-state.json');
+const DOW = ['일', '월', '화', '수', '목', '금', '토'];
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return ymd(d); };
+const nowK = new Date(Date.now() + 9 * 3600e3);
+const day = nowK.getUTCHours() < 6 ? addDays(ymd(nowK), -1) : ymd(nowK);
+const nowKStr = `${ymd(nowK)}T${pad(nowK.getUTCHours())}:${pad(nowK.getUTCMinutes())}`;
+const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}(${DOW[new Date(s + 'T00:00:00Z').getUTCDay()]})`;
+const hm = (s) => s.slice(11, 16);
+
+async function fetchDay(date) {
+  const out = [];
+  for (let p = 0; p < 6; p++) {
+    const r = await fetch(`${API}/api/v1/landings/social-matches?search_date=${date}&size=100&page=${p}`);
+    if (!r.ok) throw new Error(`API ${r.status}`);
+    const j = await r.json();
+    if (j.status !== 'OK' || !j.data) throw new Error('API 응답 이상');
+    out.push(...(j.data.list || []));
+    if (p + 1 >= (j.data.total_pages || 1)) break;
+  }
+  return out;
+}
+
+const short = (n) => (n || '').replace(/로꼬\s?풋살스타디움/g, '').replace(/\s+/g, ' ').trim().replace(/점$/, '');
+const gender = (g) => (g === 'M' ? '남성' : g === 'F' ? '여성' : '남녀 모두');
+const won = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',') + '원';
+const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function timeRange(m) {
+  const sd = m.start_at.slice(0, 10), ed = m.end_at.slice(0, 10), eh = hm(m.end_at);
+  const st = (sd !== day ? '익일 ' : '') + hm(m.start_at);
+  const en = ed > sd ? (eh === '00:00' && ed === addDays(sd, 1) ? '24:00' : '익일 ' + eh) : eh;
+  return `${st}~${en}`;
+}
+function link(m) {
+  const q = `screen=social_match_detail&id=${encodeURIComponent(m.match_id)}&source=deeplink&utm_source=naver&utm_medium=cafe_confirmed`;
+  const b64 = encodeURIComponent(Buffer.from(q).toString('base64'));
+  return `https://iamground.onelink.me/zhII?af_dp=iamground://&deep_link_value=${b64}&utm_source=naver&utm_medium=cafe_confirmed`;
+}
+function render(m) {
+  const title = `[진행 확정] ${md(m.start_at.slice(0, 10))} ${hm(m.start_at)} ${short(m.facility_name)} ${m.stadium_name}`;
+  const parts = [`${m.team_size} VS ${m.team_size}`, gender(m.player_gender), won(m.match_price)];
+  const bar = '━━━━━━━━━━━━━━';
+  const html =
+    `<p>✅ 진행이 확정된 아이엠 소셜매치예요!<br>아직 자리가 있다면 지금 바로 신청할 수 있어요.</p>` +
+    `<p><b>${bar}</b></p>` +
+    `<p>⏰ ${esc(timeRange(m))} | ${esc(short(m.facility_name))} ${esc(m.stadium_name)}<br>` +
+    `&nbsp;&nbsp;&nbsp;${esc(parts.join(' · '))}<br>` +
+    `&nbsp;&nbsp;&nbsp;진행 확정<br>` +
+    `&nbsp;&nbsp;&nbsp;👉 <a href="${link(m).replace(/&/g, '&amp;')}" target="_blank">신청하기</a></p>` +
+    `<p><b>${bar}</b><br>💡 모집 현황은 수시로 바뀌어요. 신청 전에 앱에서 현황을 확인해 주세요.<br>` +
+    `· 전체 일정: https://iamgroundofficial.imweb.me/social_match<br>` +
+    `💬 아이엠소셜매치 오픈채팅방에서 매치스케줄을 확인하세요: https://open.kakao.com/o/gbLF3rWi</p>`;
+  return { title, html };
+}
+
+// ---- 대상 선별 ----
+const firstRun = !existsSync(STATE);
+const state = firstRun ? { posted: {} } : JSON.parse(readFileSync(STATE, 'utf8'));
+const all = await fetchDay(day);
+const confirmed = all.filter((m) => m.recruit_status === 'CONFIRMED');
+const upcoming = confirmed.filter((m) => m.start_at.slice(0, 16).replace(' ', 'T') > nowKStr); // 이미 시작한 매치 제외
+const targets = upcoming.filter((m) => !state.posted[m.match_id]).sort((a, b) => a.start_at.localeCompare(b.start_at));
+console.log(JSON.stringify({ day, firstRun, total: all.length, confirmed: confirmed.length, started: confirmed.length - upcoming.length, targets: targets.length }));
+if (!targets.length) { console.log('RESULT none'); process.exit(0); }
+if (targets.length > MAX_PER_RUN) { console.log(`RESULT FAIL targets ${targets.length} > ${MAX_PER_RUN} (안전장치)`); process.exit(1); }
+if (!send) {
+  for (const m of targets) console.log('DRY ' + render(m).title);
+  console.log('RESULT dry-run');
+  process.exit(0);
+}
+if (!E.NAVER_CLIENT_ID || !E.NAVER_CLIENT_SECRET || !E.NAVER_REFRESH_TOKEN || !E.NAVER_CAFE_ID) { console.log('RESULT FAIL env missing'); process.exit(1); }
+
+const tr = await (await fetch('https://nid.naver.com/oauth2.0/token?' + new URLSearchParams({ grant_type: 'refresh_token', client_id: E.NAVER_CLIENT_ID, client_secret: E.NAVER_CLIENT_SECRET, refresh_token: E.NAVER_REFRESH_TOKEN }))).json();
+if (tr.error) { console.log('RESULT FAIL token ' + tr.error); process.exit(1); }
+if (tr.refresh_token) console.log('NEW_REFRESH_TOKEN_ISSUED');
+
+// EUC-KR(MS949) 인코더
+const enc = new Map();
+for (let c = 0; c < 0x80; c++) enc.set(String.fromCharCode(c), [c]);
+const d = new TextDecoder('euc-kr');
+for (let l = 0x81; l <= 0xfe; l++) for (let t = 0x41; t <= 0xfe; t++) {
+  const c = d.decode(new Uint8Array([l, t]));
+  if (c.length === 1 && c !== '�' && !enc.has(c)) enc.set(c, [l, t]);
+}
+const ms949 = (v) => Buffer.from([...v].flatMap((c) => enc.get(c) || [...Buffer.from('&#' + c.codePointAt(0) + ';')]));
+
+let posted = 0, failed = 0;
+for (const m of targets) {
+  // 기록 먼저 → 게시 (게시 실패해도 재시도하지 않음 = 중복 절대 방지)
+  state.posted[m.match_id] = { at: nowKStr, start: m.start_at };
+  writeFileSync(STATE, JSON.stringify(state, null, 2) + '\n');
+  const { title, html } = render(m);
+  const boundary = '----igm' + Date.now().toString(16), CRLF = '\r\n';
+  const part = (name, val) => Buffer.concat([Buffer.from('--' + boundary + CRLF + 'Content-Disposition: form-data; name="' + name + '"' + CRLF + CRLF), ms949(val), Buffer.from(CRLF)]);
+  const body = Buffer.concat([part('subject', title), part('content', html), part('openyn', 'true'), Buffer.from('--' + boundary + '--' + CRLF)]);
+  try {
+    const r = await fetch(`https://openapi.naver.com/v1/cafe/${E.NAVER_CAFE_ID}/menu/${MENU}/articles`, { method: 'POST', headers: { Authorization: 'Bearer ' + tr.access_token, 'content-type': 'multipart/form-data; boundary=' + boundary }, body });
+    const txt = await r.text();
+    if (!r.ok) { failed++; console.log(`FAIL ${m.match_id} ${r.status} ${txt.slice(0, 200)}`); continue; }
+    posted++;
+    console.log(`POSTED ${m.match_id} ${JSON.parse(txt).message.result.articleUrl}`);
+  } catch (e) { failed++; console.log(`FAIL ${m.match_id} ${e.message}`); }
+  await new Promise((r) => setTimeout(r, 3000));
+}
+console.log(`RESULT ${failed ? 'PARTIAL' : 'POSTED'} posted=${posted} failed=${failed}`);
+process.exit(failed ? 1 : 0);
