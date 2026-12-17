@@ -38,6 +38,7 @@ async function fetchDay(date) {
   return out;
 }
 
+const BRAND = '로꼬풋살스타디움';
 const short = (n) => (n || '').replace(/로꼬\s?풋살스타디움/g, '').replace(/\s+/g, ' ').trim().replace(/점$/, '');
 const gender = (g) => (g === 'M' ? '남성' : g === 'F' ? '여성' : '남녀 모두');
 const won = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ',') + '원';
@@ -55,7 +56,7 @@ function link(m, medium = 'cafe_confirmed') {
 }
 // 어그로 제목 3종 (match_id 로 고정 순환). 남은 자리 수(remainig_close_count)가 있으면 반영
 function makeTitle(m) {
-  const t = `${hm(m.start_at)} ${short(m.facility_name)} ${m.stadium_name}`;
+  const t = `${hm(m.start_at)} ${BRAND} ${short(m.facility_name)} ${m.stadium_name}`;
   const left = Number(m.remainig_close_count) || 0;
   const tail = left > 0 ? (left <= 5 ? `막차 ${left}자리` : `${left}자리 남음`) : '신청 받는 중';
   const v = [
@@ -76,13 +77,13 @@ function render(m, next) {
   const bar = '━━━━━━━━━━━━━━';
   const nextBlock = next
     ? `<p>📅 <b>다음주 같은 시간도 열려 있어요</b><br>` +
-      `${esc(md(next.start_at.slice(0, 10)))} ${esc(timeRange({ ...next }).replace(/^익일 /, ''))} | ${esc(short(next.facility_name))} ${esc(next.stadium_name)} · ${esc(won(next.match_price))}<br>` +
+      `${esc(md(next.start_at.slice(0, 10)))} ${esc(timeRange({ ...next }).replace(/^익일 /, ''))} | ${BRAND} ${esc(short(next.facility_name))} ${esc(next.stadium_name)} · ${esc(won(next.match_price))}<br>` +
       `👉 <a href="${link(next, 'cafe_nextweek').replace(/&/g, '&amp;')}" target="_blank">다음주 매치 미리 신청하기</a></p>`
     : '';
   const html =
-    `<p>✅ 진행이 확정된 아이엠 소셜매치예요!<br>아직 자리가 있다면 지금 바로 신청할 수 있어요.</p>` +
+    `<p>🏟️ <b>${BRAND}</b>에서 열려요!<br>✅ 진행이 확정된 아이엠 소셜매치예요. 아직 자리가 있다면 지금 바로 신청할 수 있어요.</p>` +
     `<p><b>${bar}</b></p>` +
-    `<p>⏰ ${esc(timeRange(m))} | ${esc(short(m.facility_name))} ${esc(m.stadium_name)}<br>` +
+    `<p>⏰ ${esc(timeRange(m))}<br>🏟️ <b>${BRAND}</b> ${esc(short(m.facility_name))} ${esc(m.stadium_name)}<br>` +
     `&nbsp;&nbsp;&nbsp;${esc(parts.join(' · '))}<br>` +
     `&nbsp;&nbsp;&nbsp;진행 확정<br>` +
     `&nbsp;&nbsp;&nbsp;👉 <a href="${link(m).replace(/&/g, '&amp;')}" target="_blank">오늘 매치 신청하기</a></p>` +
