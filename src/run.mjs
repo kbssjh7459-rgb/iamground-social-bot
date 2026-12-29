@@ -26,19 +26,20 @@ async function fetchDay(date) {
 }
 
 if (cmd === 'generate') {
+  // 저장소와 Actions 로그가 공개이므로 매치 수는 파일에도 로그에도 남기지 않는다
   const all = await fetchDay(DAY);
   const open = all.filter((m) => m.recruit_status !== 'CLOSED').sort((a, b) => sortKey(a) - sortKey(b));
   fs.mkdirSync(dir, { recursive: true });
   if (!open.length) {
-    fs.writeFileSync(path.join(dir, 'skip.json'), JSON.stringify({ day: DAY, total: all.length, reason: all.length ? '모집 중인 매치 없음(전부 마감)' : '매치 없음' }));
-    console.log(`SKIP ${DAY}: ${all.length ? '전부 마감' : '매치 없음'}`);
+    fs.writeFileSync(path.join(dir, 'skip.json'), JSON.stringify({ day: DAY, skipped: true }));
+    console.log(`SKIP ${DAY}: 게시할 매치 없음`);
     process.exit(0);
   }
   fs.rmSync(path.join(dir, 'skip.json'), { force: true });
   await renderDay(open, dir);
   fs.writeFileSync(path.join(dir, 'caption.txt'), buildCaption(DAY, open));
-  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ day: DAY, total: all.length, open: open.length }, null, 2));
-  console.log(`GENERATED ${DAY}: total=${all.length} open=${open.length}`);
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify({ day: DAY }, null, 2));
+  console.log(`GENERATED ${DAY}`);
   if (missingPhotos.size) console.log('::warning::사진 없는 구장 → 대체 사진 사용: ' + [...missingPhotos].join(', '));
   process.exit(0);
 }
