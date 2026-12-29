@@ -28,6 +28,10 @@ jobs:
   post:
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    env:
+      # IMAGES_TOKEN 시크릿이 있을 때만 이미지 전용 저장소를 사용
+      USE_IMAGES_REPO: ${{ secrets.IMAGES_TOKEN != '' }}
+      IMAGES_REPO: ${{ secrets.IMAGES_TOKEN != '' && format('{0}/iamground-social-images', github.repository_owner) || '' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -44,7 +48,7 @@ jobs:
           DAY: ${{ inputs.day }}
         run: node src/run.mjs generate
 
-      - name: 생성물 커밋 (공개 이미지 URL용)
+      - name: 생성물 커밋
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -52,6 +56,35 @@ jobs:
           git diff --cached --quiet || git commit -m "posts: generated"
           git pull --rebase
           git push
+
+      - name: 이미지 전용 저장소 받기
+        if: env.USE_IMAGES_REPO == 'true'
+        id: images
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.IMAGES_REPO }}
+          token: ${{ secrets.IMAGES_TOKEN }}
+          ref: main
+          path: images
+
+      - name: 이미지 전용 저장소에 업로드
+        if: steps.images.outcome == 'success'
+        continue-on-error: true
+        env:
+          DAY: ${{ inputs.day }}
+        run: |
+          D="${DAY:-$(TZ=Asia/Seoul date +%F)}"
+          SRC="posts/$D"
+          if [ -f "$SRC/skip.json" ] || [ -f "$SRC/posted.json" ] || [ ! -f "$SRC/feed.jpg" ]; then echo "업로드할 이미지 없음"; exit 0; fi
+          mkdir -p "images/posts/$D"
+          cp "$SRC/feed.jpg" "$SRC/story.jpg" "images/posts/$D/"
+          cd images
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add posts
+          git diff --cached --quiet || git commit -m "images"
+          git push origin HEAD:main
 
       - name: 인스타 게시
         env:

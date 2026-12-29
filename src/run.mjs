@@ -66,9 +66,16 @@ if (cmd === 'publish') {
   const waitMs = Math.min(target - Date.now(), 85 * 60e3);
   if (waitMs > 0) { console.log(`10:00 KST까지 ${Math.round(waitMs / 1000)}초 대기`); await new Promise((r) => setTimeout(r, waitMs)); }
 
-  const base = `https://raw.githubusercontent.com/${REPO}/${BRANCH || 'main'}/posts/${DAY}`;
-  await waitForImage(`${base}/feed.jpg`);
-  await waitForImage(`${base}/story.jpg`);
+  // 이미지 전용 공개 저장소(IMAGES_REPO)를 우선 쓰고, 열리지 않으면 이 저장소의 주소로 대체(이 저장소가 공개일 때만 동작)
+  const raw = (repo, branch) => `https://raw.githubusercontent.com/${repo}/${branch}/posts/${DAY}`;
+  const waitBoth = async (b, tries) => { await waitForImage(`${b}/feed.jpg`, tries); await waitForImage(`${b}/story.jpg`, tries); return b; };
+  const own = raw(REPO, BRANCH || 'main');
+  let base;
+  if (process.env.IMAGES_REPO) {
+    try { base = await waitBoth(raw(process.env.IMAGES_REPO, 'main'), 10); console.log('이미지 위치: 이미지 전용 저장소'); }
+    catch { console.log('::warning::이미지 전용 저장소에서 이미지를 열 수 없음 → 기존 저장소 주소로 시도'); }
+  }
+  base ??= await waitBoth(own);
   const caption = fs.readFileSync(path.join(dir, 'caption.txt'), 'utf8');
 
   const feedId = await publishFeed(ID, T, `${base}/feed.jpg`, caption);
