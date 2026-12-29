@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderDay, sortKey, missingPhotos } from './render.mjs';
 import { buildCaption } from './caption.mjs';
+import { oldestKept } from './prune.mjs';
 import { publishFeed, publishStory, waitForImage } from './publish.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,6 +46,8 @@ if (cmd === 'generate') {
 }
 
 if (cmd === 'publish') {
+  // 오래된 날짜는 게시 기록(posted.json)이 정리되어 중복 여부를 알 수 없으므로 게시하지 않음
+  if (DAY < oldestKept()) { console.log(`SKIP publish: ${DAY} 은 보관 기간이 지난 날짜`); process.exit(0); }
   if (fs.existsSync(path.join(dir, 'skip.json')) || !fs.existsSync(path.join(dir, 'feed.jpg'))) { console.log('SKIP publish: 게시할 이미지 없음'); process.exit(0); }
   if (fs.existsSync(path.join(dir, 'posted.json'))) { console.log('SKIP publish: 이미 게시됨 ' + fs.readFileSync(path.join(dir, 'posted.json'), 'utf8')); process.exit(0); }
   if (process.env.PUBLISH !== 'true') { console.log('DRY-RUN: PUBLISH=true 가 아니라서 게시하지 않음 (이미지는 posts/' + DAY + ' 에 있음)'); process.exit(0); }

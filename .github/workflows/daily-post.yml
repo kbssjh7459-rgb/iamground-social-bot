@@ -76,9 +76,14 @@ jobs:
         run: |
           D="${DAY:-$(TZ=Asia/Seoul date +%F)}"
           SRC="posts/$D"
-          if [ -f "$SRC/skip.json" ] || [ -f "$SRC/posted.json" ] || [ ! -f "$SRC/feed.jpg" ]; then echo "업로드할 이미지 없음"; exit 0; fi
-          mkdir -p "images/posts/$D"
-          cp "$SRC/feed.jpg" "$SRC/story.jpg" "images/posts/$D/"
+          mkdir -p images/posts
+          node src/prune.mjs images/posts
+          if [ -f "$SRC/skip.json" ] || [ -f "$SRC/posted.json" ] || [ ! -f "$SRC/feed.jpg" ]; then
+            echo "업로드할 이미지 없음"
+          else
+            mkdir -p "images/posts/$D"
+            cp "$SRC/feed.jpg" "$SRC/story.jpg" "images/posts/$D/"
+          fi
           cd images
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -102,6 +107,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node src/prune.mjs posts || echo "::warning::오래된 게시물 정리 실패"
           git add posts
           git diff --cached --quiet || git commit -m "posts: record"
           git pull --rebase
