@@ -102,6 +102,17 @@ jobs:
           PUBLISH: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish == 'true') || (github.event_name == 'schedule' && vars.AUTOPOST_ENABLED == 'true') }}
         run: node src/run.mjs publish
 
+      - name: 보관 기간이 지난 인스타 피드 삭제
+        # 저장소 변수 IG_AUTODELETE_ENABLED=true 이고, 예약 실행이거나 publish=true 수동 실행일 때만
+        if: ${{ !cancelled() && vars.IG_AUTODELETE_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'true') }}
+        continue-on-error: true
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_DELETE_FROM: ${{ vars.IG_DELETE_FROM }}
+          IG_DELETE_EXCLUDE: ${{ vars.IG_DELETE_EXCLUDE }}
+        run: node src/ig-delete.mjs
+
       - name: 게시 기록 커밋
         if: always()
         run: |

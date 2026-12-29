@@ -7,7 +7,8 @@
 2. 매치 0건(또는 전부 마감)이면 게시 건너뜀
 3. 피드(1080×1350) / 스토리(1080×1920) JPEG 렌더링 + 캡션 생성 → `posts/YYYY-MM-DD/` 커밋 + 이미지 2장만 이미지 전용 공개 저장소(`iamground-social-images`)에 업로드
 4. 10:00 KST까지 대기 후 Instagram Graph API로 피드 → 스토리 순서로 게시, `posted.json` 기록(중복 방지)
-5. 최근 3일치(오늘 포함)만 남기고 오래된 `posts/` 폴더 자동 삭제 (두 저장소 모두, 인스타 게시물은 그대로)
+5. 최근 3일치(오늘 포함)만 남기고 오래된 `posts/` 폴더 자동 삭제 (두 저장소 모두. 인스타 피드가 남아 있는 날짜는 `posted.json` 만 보관)
+6. `IG_AUTODELETE_ENABLED` = `true` 이면 3일이 지난 인스타 피드도 삭제 (**복구 불가**, 봇 게시물만)
 
 레이아웃: 2건 이상 = 흰 배경 카드 목록 / 1건 = 구장 사진 강조(저해상도 사진은 흐림 배경 + 사진 띠로 자동 대체)
 
@@ -17,6 +18,12 @@
   - **Variables**: `AUTOPOST_ENABLED` = `true` ← 이걸 켜기 전에는 예약 실행이 이미지 생성/커밋까지만 하고 게시하지 않음
 - Settings → Actions → General → Workflow permissions → **Read and write permissions**
 - `iamground-social-images` 는 **public** 이어야 인스타가 이미지 URL을 가져갈 수 있음. `IMAGES_TOKEN` 이 없거나 이미지가 열리지 않으면 이 저장소 주소로 대체하므로, 이 저장소는 새 위치에서 게시가 확인된 뒤 private 으로 전환
+
+### 인스타 피드 자동 삭제 (Variables)
+- `IG_AUTODELETE_ENABLED` = `true` : 켜기 (기본 꺼짐)
+- `IG_DELETE_FROM` = `YYYY-MM-DD` : 이 날짜 이후 게시물만 삭제 (기본 2026-12-30. 과거 게시물도 지우려면 앞당김)
+- `IG_DELETE_EXCLUDE` = `YYYY-MM-DD,YYYY-MM-DD` : 광고 소재 등 남길 날짜
+- 켜기 전 시험: Actions → ig-delete-one → `day` 입력, `confirm` = `true` 일 때만 실제 삭제
 
 ## 수동 실행
 Actions → daily-social-post → Run workflow
