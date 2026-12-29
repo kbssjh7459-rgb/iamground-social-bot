@@ -23,7 +23,7 @@
 - `IG_AUTODELETE_ENABLED` = `true` : 켜기 (기본 꺼짐)
 - `IG_DELETE_FROM` = `YYYY-MM-DD` : 이 날짜 이후 게시물만 삭제 (기본 2026-12-30. 과거 게시물도 지우려면 앞당김)
 - `IG_DELETE_EXCLUDE` = `YYYY-MM-DD,YYYY-MM-DD` : 광고 소재 등 남길 날짜
-- 켜기 전 시험: Actions → ig-delete-one → `day` 입력, `confirm` = `true` 일 때만 실제 삭제
+- 켜기 전 시험: Actions → ig-delete-one → `day` 입력, `confirm` 을 체크했을 때만 실제 삭제
 
 ## 수동 실행
 Actions → daily-social-post → Run workflow

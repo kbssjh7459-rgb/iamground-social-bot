@@ -33,9 +33,9 @@ jobs:
       USE_IMAGES_REPO: ${{ secrets.IMAGES_TOKEN != '' }}
       IMAGES_REPO: ${{ secrets.IMAGES_TOKEN != '' && format('{0}/iamground-social-images', github.repository_owner) || '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -61,7 +61,7 @@ jobs:
         if: env.USE_IMAGES_REPO == 'true'
         id: images
         continue-on-error: true
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: ${{ env.IMAGES_REPO }}
           token: ${{ secrets.IMAGES_TOKEN }}

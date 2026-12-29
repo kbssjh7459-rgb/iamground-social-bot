@@ -1,6 +1,6 @@
 name: ig-delete-one
 
-# 하루치 인스타 피드 1건만 삭제 (복구 불가). confirm=false 면 대상 게시물 주소만 확인
+# 하루치 인스타 피드 1건만 삭제 (복구 불가). confirm 을 체크하지 않으면 대상 게시물 주소만 확인
 on:
   workflow_dispatch:
     inputs:
@@ -8,9 +8,9 @@ on:
         description: '삭제할 게시물 날짜 YYYY-MM-DD'
         required: true
       confirm:
-        description: '실제로 삭제할지 (true/false). false면 확인만'
-        required: false
-        default: 'false'
+        description: '실제로 삭제 (체크하지 않으면 확인만, 복구 불가)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: 인스타 피드 확인·삭제
