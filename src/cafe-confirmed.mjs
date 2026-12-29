@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const send = process.argv.includes('--send');
-const E = process.env, API = 'https://api.iamground.kr', MAX_PER_RUN = 10, MAX_POSTS_PER_RUN = 5, GAP_MS = 60000; // 연속 게시 제한 회피: 게시 간격 60초, 한 번에 최대 5건(나머지는 다음 실행)
-// 지점(facility_id) → 카페 게시판(menuId). 매핑에 없는 지점(대구 1177 보류 등)은 게시하지 않음
+const E = process.env, API = 'https://api.iamground.kr', MAX_PER_RUN = 10, MAX_POSTS_PER_RUN = 5, GAP_MS = 60000;
+// 지점(facility_id) → 카페 게시판(menuId). 매핑에 없는 지점은 게시하지 않음
 const SEOUL = 1153, GYEONGGI = 1154;
 const MENU_BY_FACILITY = {
   987: SEOUL, 1066: SEOUL, 1093: SEOUL, 1100: SEOUL, 1234: SEOUL,                    // 잠실·도곡·강서염창·상암DMC·서초서동원
@@ -54,7 +54,7 @@ function link(m, medium = 'cafe_confirmed') {
   const b64 = encodeURIComponent(Buffer.from(q).toString('base64'));
   return `https://iamground.onelink.me/zhII?af_dp=iamground://&deep_link_value=${b64}&utm_source=naver&utm_medium=${medium}`;
 }
-// 어그로 제목 3종 (match_id 로 고정 순환). 남은 자리 수(remainig_close_count)가 있으면 반영
+// 제목 생성
 function makeTitle(m) {
   const t = `${hm(m.start_at)} ${BRAND} ${short(m.facility_name)} ${m.stadium_name}`;
   const left = Number(m.remainig_close_count) || 0;
