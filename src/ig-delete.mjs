@@ -34,7 +34,12 @@ const read = (d) => { try { return JSON.parse(fs.readFileSync(file(d), 'utf8'));
 
 const days = single ? [day] : fs.readdirSync(POSTS).filter((d) => DAY_RE.test(d) && d < oldestKept() && d >= FROM && !EXCLUDE.has(d)).sort();
 const targets = days.map((d) => ({ d, rec: read(d) })).filter((x) => x.rec?.feed && !x.rec.deleted).slice(0, MAX_PER_RUN);
-if (!targets.length) { console.log('IG 삭제 대상 없음'); process.exit(single ? 1 : 0); }
+if (!targets.length && single) {
+  const avail = fs.readdirSync(POSTS).filter((d) => DAY_RE.test(d)).filter((d) => { const r = read(d); return r?.feed && !r.deleted; }).sort();
+  console.log(`::error::${day} 은 ${read(day)?.deleted ? '이미 삭제된 날짜' : '봇이 올린 게시물이 없는 날짜'}입니다. 삭제 가능한 최근 날짜: ${avail.slice(-10).join(', ') || '없음'}`);
+  process.exit(1);
+}
+if (!targets.length) { console.log('IG 삭제 대상 없음'); process.exit(0); }
 
 await call('GET', ID, { fields: 'id' }); // 계정이 정상 조회될 때만 진행 (토큰 문제를 '이미 삭제됨'으로 오인하지 않도록)
 
